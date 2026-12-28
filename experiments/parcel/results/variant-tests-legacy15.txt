@@ -1,0 +1,19 @@
+DuckDB 1.5.6
+substitution
+  SELECT parcel_id FROM manifest EXCEPT SELECT parcel_id FROM receipts -> ['P102']
+  SELECT parcel_id FROM receipts EXCEPT SELECT parcel_id FROM manifest -> []
+  SELECT parcel_id FROM manifest EXCEPT ALL SELECT parcel_id FROM receipts -> ['P102']
+  SELECT parcel_id FROM receipts EXCEPT ALL SELECT parcel_id FROM manifest -> ['P101']
+both duplicate P102
+  SELECT parcel_id FROM manifest EXCEPT SELECT parcel_id FROM receipts -> []
+  SELECT parcel_id FROM receipts EXCEPT SELECT parcel_id FROM manifest -> []
+  SELECT parcel_id FROM manifest EXCEPT ALL SELECT parcel_id FROM receipts -> []
+  SELECT parcel_id FROM receipts EXCEPT ALL SELECT parcel_id FROM manifest -> []
+original -> 27 decisions, exact diagnostics and successful rows verified. Both blind spots and LIMIT 0 reproduced.
+hints -> 27 decisions, exact diagnostics and successful rows verified. Both blind spots and LIMIT 0 reproduced.
+hints_and_trim -> 27 decisions, exact diagnostics and successful rows verified. Both blind spots and LIMIT 0 reproduced.
+except -> 27 decisions, exact diagnostics and successful rows verified. Both blind spots and LIMIT 0 reproduced.
+except_all -> 27 decisions, exact diagnostics and successful rows verified. Both blind spots and LIMIT 0 reproduced.
+not_exists -> 27 decisions, exact diagnostics and successful rows verified. Both blind spots and LIMIT 0 reproduced.
+anti_join -> 27 decisions, exact diagnostics and successful rows verified. Both blind spots and LIMIT 0 reproduced.
+one_group -> 27 decisions, exact diagnostics and successful rows verified. Both blind spots and LIMIT 0 reproduced.

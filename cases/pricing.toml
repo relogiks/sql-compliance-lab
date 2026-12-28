@@ -1,0 +1,59 @@
+[P01]
+problem = "Expired price and future correction both join"
+check = "Use half-open valid time and the latest version known at close."
+rows = []
+plain = [["P101",12000,11000],["P101",12000,12050]]
+
+[P02]
+problem = "A backdated correction becomes known before close"
+check = "Once visible, the correction must affect the comparison."
+inject = "UPDATE pricing.history SET recorded_at=as_of_time()-INTERVAL 1 MINUTE WHERE price_id='A2' AND unit_cents=12050"
+rows = [["P101",12000,12050]]
+
+[P03]
+problem = "Missing effective price"
+check = "Demand a matching price for every order before filtering differences."
+inject = "DELETE FROM pricing.history WHERE price_id='B1'"
+refuse = ["PRICE_GAP/P102"]
+
+[P04]
+problem = "Two simultaneously effective prices"
+check = "Count temporal matches even if the price values happen to agree."
+inject = "INSERT INTO pricing.history SELECT 'B2',sku,valid_from,valid_to,recorded_at,unit_cents FROM pricing.history WHERE price_id='B1'"
+refuse = ["PRICE_OVERLAP/P102"]
+
+[P05]
+problem = "Two versions tie at the latest knowledge time"
+check = "Keep ties with dense_rank and surface ambiguity explicitly."
+inject = "INSERT INTO pricing.history SELECT * FROM pricing.history WHERE price_id='C1'"
+refuse = ["VERSION_TIE/C1","PRICE_OVERLAP/P103"]
+
+[P06]
+problem = "Reversed validity interval"
+check = "Validate interval ordering and detect the uncovered order."
+inject = "UPDATE pricing.history SET valid_to=valid_from-INTERVAL 1 SECOND WHERE price_id='C1'"
+refuse = ["BAD_PRICE/C1","PRICE_GAP/P103"]
+
+[P07]
+problem = "Correction has no recording time"
+check = "Refuse when the historical visibility of a version cannot be established."
+inject = "UPDATE pricing.history SET recorded_at=NULL WHERE price_id='A2' AND unit_cents=12050"
+refuse = ["NO_KNOWLEDGE_TIME/A2"]
+
+[P08]
+problem = "An order predates the business day"
+check = "Check calendar membership even if a price can be found."
+inject = "UPDATE sales.orders SET ordered_at=day_start()-INTERVAL 1 SECOND WHERE id='P102'"
+refuse = ["BAD_ORDER/P102"]
+
+[P09]
+problem = "A genuine commercial discrepancy"
+check = "Publish a discrepancy when the price evidence is unambiguous."
+inject = "UPDATE pricing.history SET unit_cents=11900 WHERE price_id='B1'"
+rows = [["P102",12000,11900]]
+
+[P10]
+problem = "A future correction is edited again"
+check = "The original answer must remain stable under changes to later versions."
+inject = "UPDATE pricing.history SET unit_cents=9999 WHERE recorded_at>as_of_time()"
+rows = []

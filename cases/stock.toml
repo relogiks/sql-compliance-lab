@@ -1,0 +1,95 @@
+[S01]
+problem = "All counts balance"
+check = "A complete stocktake can legitimately return no shortages."
+rows = []
+
+[S02]
+problem = "A real shortfall"
+check = "A valid exception belongs in the published answer."
+inject = "UPDATE stock.counts SET measured=100 WHERE id='A'"
+rows = [["A",105,100]]
+
+[S03]
+problem = "A NaN hides a shortage"
+check = "Require isfinite before interpreting the measurement."
+inject = "UPDATE stock.counts SET measured='NaN' WHERE id='A'"
+refuse = ["BAD_MEASUREMENT/A"]
+plain = []
+
+[S04]
+problem = "Infinite sensor reading"
+check = "A range check against zero alone cannot exclude infinity."
+inject = "UPDATE stock.counts SET measured='inf' WHERE id='B'"
+refuse = ["BAD_MEASUREMENT/B"]
+
+[S05]
+problem = "Missing measurement"
+check = "Distinguish unknown from zero and sufficient inventory."
+inject = "UPDATE stock.counts SET measured=NULL WHERE id='C'"
+refuse = ["BAD_MEASUREMENT/C"]
+
+[S06]
+problem = "Fractional count in indivisible units"
+check = "Require whole units instead of silently rounding."
+inject = "UPDATE stock.counts SET measured=104.9 WHERE id='A'"
+refuse = ["BAD_MEASUREMENT/A"]
+
+[S07]
+problem = "Negative physical count"
+check = "Validate the measurement domain before classifying a shortage."
+inject = "UPDATE stock.counts SET measured=-1 WHERE id='A'"
+refuse = ["BAD_MEASUREMENT/A"]
+
+[S08]
+problem = "Unknown movement classified as outbound"
+check = "Check membership of the allowed direction codes."
+inject = "UPDATE stock.movements SET kind='TRANSFER' WHERE id='M1'"
+refuse = ["BAD_MOVEMENT/M1"]
+
+[S09]
+problem = "Orphan movement"
+check = "Check references to the opening inventory before grouping."
+inject = "UPDATE stock.movements SET sku='D' WHERE id='M1'"
+refuse = ["UNKNOWN_ITEM/M1"]
+
+[S10]
+problem = "Missing stocktake row"
+check = "Match required item IDs against the physical count."
+inject = "DELETE FROM stock.counts WHERE id='B'"
+refuse = ["COUNT_MISSING/B"]
+
+[S11]
+problem = "Unrecorded movement"
+check = "Match movements to a separate register of document IDs."
+inject = "DELETE FROM stock.movements WHERE id='M2'"
+refuse = ["EVENT_MISSING/M2"]
+
+[S12]
+problem = "Repeated movement"
+check = "Count movement IDs before summing signed quantities."
+inject = "INSERT INTO stock.movements SELECT * FROM stock.movements WHERE id='M1'"
+refuse = ["EVENT_DUPLICATE_OBSERVED/M1"]
+
+[S13]
+problem = "An event belongs to the next period"
+check = "Use an inclusive start and exclusive close for movements."
+inject = "UPDATE stock.movements SET moved_at=as_of_time() WHERE id='M2'"
+refuse = ["WRONG_PERIOD/M2"]
+
+[S14]
+problem = "An event at exactly local midnight"
+check = "Recognise the business day start even on the previous UTC date."
+inject = "UPDATE stock.movements SET moved_at=TIMESTAMPTZ '2026-06-14 22:00:00+00' WHERE id='M1'"
+rows = []
+
+[S15]
+problem = "Individually plausible events yield impossible book stock"
+check = "Check the calculated balance as an output invariant."
+inject = "UPDATE stock.movements SET units=200 WHERE id='M2'"
+refuse = ["NEGATIVE_BOOK/A"]
+
+[S16]
+problem = "Two counts for one item"
+check = "Require the physical count to have the expected grain."
+inject = "INSERT INTO stock.counts SELECT * FROM stock.counts WHERE id='A'"
+refuse = ["COUNT_DUPLICATE_OBSERVED/A"]

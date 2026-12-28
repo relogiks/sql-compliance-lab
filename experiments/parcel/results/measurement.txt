@@ -1,0 +1,10 @@
+DuckDB 2.0.1, one thread, in-memory tables, 100,000 parcels, 1% late.
+Both statements materialise a new table without a final sort.
+One warm-up each. Nine timed pairs, alternating which runs first.
+Every report matched. Timings exclude fixture creation, result comparison and cleanup.
+Buffer and temporary directory peaks are separate profiles on fresh databases, in MiB.
+conventional  median 11.48 ms, peak buffer 13.54 MiB, peak temporary directory 0.00 MiB
+  All measured times in ms 13.06, 11.48, 12.12, 11.30, 12.39, 11.12, 13.87, 11.35, 11.07
+checked       median 54.39 ms, peak buffer 42.16 MiB, peak temporary directory 0.00 MiB
+  All measured times in ms 63.21, 51.88, 52.90, 59.08, 62.14, 50.99, 54.39, 55.78, 53.43
+These figures describe this test only. The baseline performs no equivalent validation.

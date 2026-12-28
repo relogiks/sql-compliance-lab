@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+*.duckdb
+*.duckdb.*
+*.wal
+*.parquet
+.DS_Store
+build/
+.ruff_cache/
+observations.json

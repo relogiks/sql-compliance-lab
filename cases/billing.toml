@@ -1,0 +1,75 @@
+[B01]
+problem = "Three posted invoices"
+check = "Reconcile rounded line amounts before reporting €605.00."
+rows = [["EUR",3,60500]]
+
+[B02]
+problem = "Equal and opposite invoice errors"
+check = "Compare expected tax-inclusive cents per ID. The grand total is unchanged."
+inject = "UPDATE billing.invoices SET gross_cents=gross_cents+CASE id WHEN 'P101' THEN 1 WHEN 'P102' THEN -1 ELSE 0 END"
+refuse = ["LINE_MISMATCH/P101","LINE_MISMATCH/P102"]
+plain = [["EUR",3,60500]]
+
+[B03]
+problem = "A wrong invoice total"
+check = "Reconcile both the affected invoice and published aggregate."
+inject = "UPDATE billing.invoices SET gross_cents=gross_cents+1 WHERE id='P101'"
+refuse = ["LINE_MISMATCH/P101","TOTAL_MISMATCH/EUR"]
+
+[B04]
+problem = "A NULL amount is ignored by SUM"
+check = "Require positive, known cents and reconcile the aggregate."
+inject = "UPDATE billing.invoices SET gross_cents=NULL WHERE id='P103'"
+refuse = ["BAD_GROSS/P103","TOTAL_MISMATCH/EUR"]
+
+[B05]
+problem = "Mixed currencies"
+check = "Reject a foreign amount without a conversion contract."
+inject = "UPDATE billing.invoices SET currency='USD' WHERE id='P102'"
+refuse = ["CURRENCY/P102"]
+
+[B06]
+problem = "Unknown posting status"
+check = "Use IS DISTINCT FROM so NULL cannot fall through the test."
+inject = "UPDATE billing.invoices SET state=NULL WHERE id='P103'"
+refuse = ["UNPOSTED/P103"]
+
+[B07]
+problem = "Invoice posted twice"
+check = "Match occurrence counts before aggregating revenue."
+inject = "INSERT INTO billing.invoices SELECT * FROM billing.invoices WHERE id='P101'"
+refuse = ["DUPLICATE_OBSERVED/P101"]
+
+[B08]
+problem = "Missing invoice"
+check = "Anchor coverage to the independently frozen orders."
+inject = "DELETE FROM billing.invoices WHERE id='P101'"
+refuse = ["MISSING/P101"]
+
+[B09]
+problem = "Tax rate beyond the defined range"
+check = "Check basis points before calculating line tax."
+inject = "UPDATE sales.orders SET tax_bps=21000 WHERE id='P102'"
+refuse = ["BAD_TERMS/P102"]
+
+[B10]
+problem = "A half-cent tax boundary"
+check = "Round positive line tax half up. Fifty cents at 21% yields 61 gross cents."
+inject = """
+UPDATE sales.orders SET unit_cents=50 WHERE id='P101';
+UPDATE control.seal SET cents=38050;
+UPDATE billing.invoices SET gross_cents=61 WHERE id='P101';
+"""
+rows = [["EUR",3,46041]]
+
+[B11]
+problem = "A duplicate sales order hides a missing order"
+check = "Check expected keys as well as billed keys."
+inject = "UPDATE sales.orders SET id='P101' WHERE id='P102'"
+refuse = ["DUPLICATE_EXPECTED/P101","UNEXPECTED/P102"]
+
+[B12]
+problem = "Historical batch total changed"
+check = "Verify the independent amount seal even when all invoice arithmetic agrees."
+inject = "UPDATE control.seal SET cents=cents+1"
+refuse = ["SEAL_MISMATCH/B17"]

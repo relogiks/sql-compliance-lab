@@ -1,0 +1,198 @@
+[D01]
+problem = "One late parcel and one exactly on time"
+check = "Use a strict cut-off on instants with explicit offsets."
+rows = [["P102", "South", 12000]]
+
+[D02]
+problem = "A genuinely empty exception list"
+check = "Verify coverage even when all parcels are on time."
+inject = "UPDATE carrier.receipts SET accepted_at = accepted_at - INTERVAL 10 MINUTE WHERE id='P102'"
+rows = []
+
+[D03]
+problem = "One lost receipt replaced by an equal-value duplicate"
+check = "Count occurrences by ID. Three rows and €500 still reconcile."
+inject = """
+DELETE FROM carrier.receipts WHERE id='P102';
+INSERT INTO carrier.receipts SELECT * FROM carrier.receipts WHERE id='P101';
+"""
+refuse = ["DUPLICATE_OBSERVED/P101", "MISSING/P102"]
+plain = []
+
+[D04]
+problem = "The only late receipt disappears"
+check = "Compare against the manifest before applying the late filter."
+inject = "DELETE FROM carrier.receipts WHERE id='P102'"
+refuse = ["MISSING/P102"]
+plain = []
+
+[D05]
+problem = "A known late parcel but an incomplete list"
+check = "A witness can establish at least one late handover. This report promises every one."
+inject = "DELETE FROM carrier.receipts WHERE id='P103'"
+refuse = ["MISSING/P103"]
+plain = [["P102", "South", 12000]]
+
+[D06]
+problem = "A duplicated late receipt"
+check = "Reject repeated receipts even when their timestamps agree."
+inject = "INSERT INTO carrier.receipts SELECT * FROM carrier.receipts WHERE id='P102'"
+refuse = ["DUPLICATE_OBSERVED/P102"]
+
+[D07]
+problem = "An unexpected receipt disappears in an inner join"
+check = "Test coverage in both directions."
+inject = "INSERT INTO carrier.receipts VALUES ('P999',as_of_time())"
+refuse = ["UNEXPECTED/P999"]
+
+[D08]
+problem = "Identical duplicate on both sides"
+check = "Count each input independently. Even two-way EXCEPT ALL misses this."
+inject = """
+INSERT INTO shipping.manifest SELECT * FROM shipping.manifest WHERE id='P102';
+INSERT INTO carrier.receipts SELECT * FROM carrier.receipts WHERE id='P102';
+UPDATE control.seal SET parcels=4, cents=62000;
+"""
+refuse = ["DUPLICATE_EXPECTED/P102","DUPLICATE_OBSERVED/P102"]
+
+[D09]
+problem = "Unknown handover time silently excluded by WHERE"
+check = "Require a known timestamp in the reporting window."
+inject = "UPDATE carrier.receipts SET accepted_at=NULL WHERE id='P102'"
+refuse = ["BAD_RECEIPT_TIME/P102"]
+
+[D10]
+problem = "Receipt in the future"
+check = "Bound the event by the historical decision time."
+inject = "UPDATE carrier.receipts SET accepted_at=as_of_time()+INTERVAL 1 SECOND WHERE id='P102'"
+refuse = ["BAD_RECEIPT_TIME/P102"]
+
+[D11]
+problem = "Missing contractual deadline"
+check = "Require a cut-off before computing lateness."
+inject = "UPDATE shipping.manifest SET cutoff_at=NULL WHERE id='P101'"
+refuse = ["BAD_CUTOFF/P101"]
+
+[D12]
+problem = "Depot join multiplies a parcel"
+check = "Reconcile every late ID against the enriched output."
+inject = "INSERT INTO shipping.depots VALUES ('S','South II')"
+refuse = ["JOIN_MULTIPLIED/P102"]
+
+[D13]
+problem = "Depot join loses a parcel"
+check = "Start reconciliation from the pre-join late set."
+inject = "DELETE FROM shipping.depots WHERE depot='S'"
+refuse = ["DEPOT_MISSING/P102"]
+plain = []
+
+[D14]
+problem = "Whitespace passes a non-null name test"
+check = "Require a non-blank depot label after enrichment."
+inject = "UPDATE shipping.depots SET name='  ' WHERE depot='S'"
+refuse = ["BAD_ENRICHMENT/P102"]
+
+[D15]
+problem = "The missing depot is irrelevant to the late list"
+check = "Only demand a name where the report actually needs it."
+inject = "DELETE FROM shipping.depots WHERE depot='N'"
+rows = [["P102","South",12000]]
+
+[D16]
+problem = "Both input tables vanish together"
+check = "Reconcile the expected population to a separately frozen control."
+inject = "DELETE FROM shipping.manifest; DELETE FROM carrier.receipts"
+refuse = ["SEAL_MISMATCH/B17"]
+
+[D17]
+problem = "The dispatch office confirms a zero-parcel batch"
+check = "Accept positive evidence of an empty population."
+parcels = 0
+rows = []
+
+[D18]
+problem = "Missing close record"
+check = "Require exactly one independent seal for this batch."
+inject = "DELETE FROM control.seal"
+refuse = ["SEAL_MISMATCH/B17"]
+
+[D19]
+problem = "An unclosed feed claims a complete zero"
+check = "Require affirmative closure, even for an empty batch."
+parcels = 0
+inject = "UPDATE control.feeds SET closed=NULL WHERE source='carrier'"
+refuse = ["NOT_CLOSED/carrier"]
+
+[D20]
+problem = "Yesterday's snapshot passes the row tests"
+check = "Require a watermark no more than 15 minutes behind the fixed close."
+inject = "UPDATE control.feeds SET through_at=as_of_time()-INTERVAL 1 DAY WHERE source='carrier'"
+refuse = ["STALE_FEED/carrier"]
+
+[D21]
+problem = "Exactly 15 minutes behind"
+check = "Accept the documented inclusive freshness boundary."
+inject = "UPDATE control.feeds SET through_at=as_of_time()-INTERVAL 15 MINUTE WHERE source='carrier'"
+rows = [["P102","South",12000]]
+
+[D22]
+problem = "A future watermark looks fresh"
+check = "Reject a feed claiming knowledge past the decision time."
+inject = "UPDATE control.feeds SET through_at=as_of_time()+INTERVAL 1 SECOND WHERE source='carrier'"
+refuse = ["FUTURE_FEED/carrier"]
+
+[D23]
+problem = "Sources refer to different batches"
+check = "Verify the batch identifier independently of the timestamps."
+inject = "UPDATE control.feeds SET batch='B16' WHERE source='dispatch'"
+refuse = ["WRONG_BATCH/dispatch"]
+
+[D24]
+problem = "A required feed has no control record"
+check = "Aggregate the feed records even when zero rows match."
+inject = "DELETE FROM control.feeds WHERE source='carrier'"
+refuse = ["FEED_MISSING/carrier"]
+
+[D25]
+problem = "Competing completion records"
+check = "Demand a single authoritative control row."
+inject = "INSERT INTO control.feeds SELECT * FROM control.feeds WHERE source='carrier'"
+refuse = ["FEED_AMBIGUOUS/carrier"]
+
+[D26]
+problem = "NULL watermark"
+check = "Reject unknown freshness explicitly."
+inject = "UPDATE control.feeds SET through_at=NULL WHERE source='dispatch'"
+refuse = ["NO_WATERMARK/dispatch"]
+
+[D27]
+problem = "Whitespace parcel ID on both sides"
+check = "Validate key content separately from occurrence counts."
+inject = "UPDATE shipping.manifest SET id=' ' WHERE id='P101'; UPDATE carrier.receipts SET id=' ' WHERE id='P101'"
+refuse = ["BAD_KEY/ "]
+
+[D28]
+problem = "NULL receipt key"
+check = "Name the lost key and retain the invalid unmatched occurrence."
+inject = "UPDATE carrier.receipts SET id=NULL WHERE id='P102'"
+refuse = ["MISSING/P102", "BAD_KEY/<null>", "UNEXPECTED/<null>"]
+
+[D29]
+problem = "Matching totals with one negative declared value"
+check = "Enforce the positive value domain per parcel."
+inject = "UPDATE shipping.manifest SET declared_cents=CASE id WHEN 'P101' THEN -100 WHEN 'P102' THEN 24100 ELSE declared_cents END"
+refuse = ["INVALID_VALUE/P101"]
+
+[D30]
+problem = "Receipt identities swapped"
+check = "A trusted event-to-ID binding is missing. Key counts alone cannot recover it."
+inject = "UPDATE carrier.receipts SET id=CASE id WHEN 'P101' THEN 'P102' WHEN 'P102' THEN 'P101' ELSE id END"
+rows = [["P101","North",12000]]
+truth = [["P102","South",12000]]
+
+[D31]
+problem = "Deadline rule mutated from > to >="
+check = "An independently labelled boundary example catches a wrong rule that validates itself."
+replace = ["r.accepted_at > m.cutoff_at", "r.accepted_at >= m.cutoff_at"]
+rows = [["P102","South",12000],["P103","North",26000]]
+truth = [["P102","South",12000]]

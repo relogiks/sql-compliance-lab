@@ -1,0 +1,34 @@
+Python 3.12.16, DuckDB 1.4.5, Polars 2.2.0, PyArrow 25.0.1
+Fixture               Rows      EUR  Conventional result                          Checked result
+late                    3   500.00  P102/South/120.00                            P102/South/120.00
+on_time                 3   500.00  empty                                        empty
+substitution            3   500.00  empty                                        REFUSED   DUPLICATE_RECEIPT [P101], MISSING_RECEIPT [P102]
+missing_late            2   380.00  empty                                        REFUSED   MISSING_RECEIPT [P102]
+duplicate_late          4   620.00  P102/South/120.00, P102/South/120.00         REFUSED   DUPLICATE_RECEIPT [P102]
+missing_other           2   240.00  P102/South/120.00                            REFUSED   MISSING_RECEIPT [P103]
+no_receipts             0     0.00  empty                                        REFUSED   MISSING_RECEIPT [P101], MISSING_RECEIPT [P102], MISSING_RECEIPT [P103]
+null_time               3   500.00  empty                                        REFUSED   BAD_RECEIPT [P102]
+unexpected_key          3   500.00  P102/South/120.00                            REFUSED   UNEXPECTED_RECEIPT [P104]
+wrong_value             3   260.00  P102/South/-120.00                           REFUSED   BAD_MANIFEST_ROW [P102], BATCH_NOT_CONFIRMED [<batch>]
+duplicate_depot         3   500.00  P102/South/120.00, P102/South II/120.00      REFUSED   JOIN_MULTIPLIED [P102]
+missing_depot           3   500.00  empty                                        REFUSED   DEPOT_MISSING [P102]
+blank_depot             3   500.00  P102/ /120.00                                REFUSED   BAD_ENRICHMENT [P102]
+irrelevant_depot        3   500.00  P102/South/120.00                            P102/South/120.00
+missing_control         3   500.00  empty                                        REFUSED   BATCH_NOT_CONFIRMED [<batch>]
+open_batch              3   500.00  empty                                        REFUSED   BATCH_NOT_CONFIRMED [<batch>]
+confirmed_zero          0     0.00  empty                                        empty
+lost_both_inputs        0     0.00  empty                                        REFUSED   BATCH_NOT_CONFIRMED [<batch>]
+duplicate_manifest      4   620.00  P102/South/120.00, P102/South/120.00         REFUSED   BATCH_NOT_CONFIRMED [<batch>], DUPLICATE_MANIFEST_KEY [P102]
+
+19 expected decisions verified. Two deliberate blind spots follow.
+Swap two actual receipt IDs -> accepted P101/North/120.00. Independent fixture expects P102/South/120.00.
+Change > to >= at the deadline -> accepted P102/South/120.00, P103/North/260.00. Independent fixture expects P102/South/120.00.
+
+Execution probes, separate from the business example
+Unused CTE -> [(1,)]
+Unused MATERIALIZED CTE -> [(1,)]
+Error projected on no rows -> []
+COUNT(*) over an unused expression -> [(3,)]
+LIMIT 0 over the faulty batch -> []
+NaN >= 0, isfinite(NaN), NULL < 0 -> [(True, False, None)]
+All expected observations reproduced.
